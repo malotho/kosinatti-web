@@ -1,0 +1,1 @@
+import{r as s,Z as a,j as e,y as r}from"./index-C8ztpfun.js";const g=()=>{const{logout:o,authStatus:t}=s.useContext(a);return s.useEffect(()=>{t==="loggedIn"&&o()},[t,o]),t==="loggedOut"?e.jsx(r,{to:"/login",replace:!0}):e.jsx(e.Fragment,{})};export{g as default};

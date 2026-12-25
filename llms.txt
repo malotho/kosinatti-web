@@ -1,0 +1,25 @@
+# NaatiDB
+
+> Managed PostgreSQL with built-in `USING naati` sorted columnar tables, native Parquet ingest over `psql`, automatic idle hibernation with transparent TLS wake, and non-destructive exact-second point-in-time recovery. Currently onboarding teams via invite-only private beta in Johannesburg (`za-jhb`) with EU and US waitlists.
+
+## Core Capabilities
+
+- **Real PostgreSQL Kernel & Wire Compatibility**: Standard connections over TLS on port 5432 with `psql`, Node.js `pg`, Python `psycopg`, Prisma, Drizzle, Go `pgx`, and SQLAlchemy. Native PostgreSQL C extensions, triggers, foreign keys, and `pg_stat_statements` work out of the box.
+- **Built-in Sorted Columnar Tables**: Mix standard relational heap tables and columnar tables inside one ACID database using `CREATE TABLE ... USING naati WITH (sorted_by = '...')`, plus `naati_table_stats()`, `naati_compact()`, and `naati_clone_table()`.
+- **Native Parquet Ingest over `psql`**: Stream Parquet files directly into sorted columnar tables over port 5432 using `\copy events FROM 'events.parquet' WITH (FORMAT parquet)` with zero external ETL tools.
+- **Memory-Isolated HTAP Execution**: Columnar scans bypass PostgreSQL `shared_buffers` via a bounded shared-memory stripe cache, keeping OLTP B-tree pages hot alongside concurrent analytical queries.
+- **Pooled, Direct Primary, and HA Standby Routing**: Transaction-pooled PgBouncer endpoints for apps and serverless functions, Direct Primary (`-direct`) endpoints for migrations and bulk `COPY`, and optional read-only pooling across HA standbys.
+- **Safe Human & Agent Access at 100M+ Rows**: Enforces kernel-level PostgreSQL Row-Level Security (`FORCE ROW LEVEL SECURITY` / `CREATE POLICY`), `NOINHERIT` / `NOBYPASSRLS` read-only roles, `SET statement_timeout`, atomic `BEGIN ... ROLLBACK` dry-runs, and standard PostgreSQL MCP connections over TLS `:5432` with zero per-TB scan billing surprises.
+- **Auto-Hibernate & Exact-Second PITR**: Pause idle compute automatically and wake transparently on the next TLS `:5432` connection, backed by continuous WAL archiving for non-destructive exact-second restores into a new database.
+
+## Benchmarks
+
+- **ClickBench PR #4372** (open upstream submission under `enthusiast` during private beta): [github.com/ClickHouse/ClickBench/pull/4372](https://github.com/ClickHouse/ClickBench/pull/4372). Runs 100% unmodified `postgresql/queries.sql` over TLS `psql`.
+- **Companion Benchmarks**: Hybrid heap + `USING naati` multi-table Star-Schema JOINs and concurrent `pgbench` OLTP + analytical burst isolation measurements published at [kosinatti.com/benchmarks](https://kosinatti.com/benchmarks).
+
+## Public Pages
+
+- [Product Home](https://kosinatti.com/): Architecture overview, interactive SQL & Parquet workbench, and private beta waitlist.
+- [Technical Documentation](https://kosinatti.com/docs/): Quickstart, USING naati columnar tables, Parquet loading, operations, and role/RLS access.
+- [Benchmarks](https://kosinatti.com/benchmarks): Reproducible ClickBench PR #4372, hybrid JOIN, and HTAP mixed-load isolation results.
+- [Console Sign In](https://console.kosinatti.com/login): Sign in for invited private beta workspaces.

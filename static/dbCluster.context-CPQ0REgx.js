@@ -1,0 +1,1 @@
+import{r as e}from"./index-C8ztpfun.js";import"./index-BO2hfGgH.js";const t=e.createContext({instance:{},isLoading:!1,instanceDeleted:!1,canReadCredentials:!1,isCredentialsPermissionLoading:!1});export{t as D};

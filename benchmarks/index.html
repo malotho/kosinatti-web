@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64' fill='none'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%2309090B'/%3E%3Cg transform='translate(7 7) scale(0.78125)'%3E%3Cpolygon points='32,6 53,18 32,30 11,18' fill='%235EEAD4'/%3E%3Cpolygon points='10,21 30,32.5 30,38.5 10,27' fill='%230D9488'/%3E%3Cpolygon points='10,31 30,42.5 30,48.5 10,37' fill='%230D9488'/%3E%3Cpolygon points='10,41 30,52.5 30,58.5 10,47' fill='%230D9488'/%3E%3Cpolygon points='34,32.5 39,29.6 39,55.6 34,58.5' fill='%232DD4BF'/%3E%3Cpolygon points='41.5,28.1 46.5,25.2 46.5,51.2 41.5,54.1' fill='%232DD4BF'/%3E%3Cpolygon points='49,23.8 54,21 54,47 49,49.8' fill='%232DD4BF'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta
+      name="description"
+      content="NaatiDB — Managed PostgreSQL with built-in USING naati sorted columnar tables, native Parquet ingest over psql, auto-hibernate TLS wake, and exact-second point-in-time recovery."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="text-scale" content="scale" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('colorMode');
+          var osDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var active =
+            saved === 'light' || saved === 'dark'
+              ? saved
+              : osDark
+                ? 'dark'
+                : 'light';
+          var root = document.documentElement;
+          root.setAttribute('data-everest-color-scheme', active);
+          root.setAttribute('data-naati-color-scheme', active);
+          root.style.colorScheme = active;
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (meta) meta.setAttribute('content', active);
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="csp-nonce" content="" />
+    <meta name="everest-version" content="0.6.1" />
+    <meta name="naati-console" content="true" />
+    <title>Benchmarks — NaatiDB (ClickBench 100M, Hybrid Joins & HTAP Isolation)</title>
+
+    <style id="_goober">
+      /* do not remove */
+    </style>
+    <meta property="csp-nonce">
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "/static/plugin-runtime/react.js",
+          "react-dom": "/static/plugin-runtime/react-dom.js",
+          "react/jsx-runtime": "/static/plugin-runtime/react-jsx-runtime.js"
+        }
+      }
+    </script>
+    <script type="module" crossorigin src="/static/index-C8ztpfun.js"></script>
+    <link rel="stylesheet" crossorigin href="/static/index-BCui6J1R.css">
+  
+    <meta name="naati-static-mode" content="true" />
+    <meta name="naati-base-domain" content="kosinatti.com" />
+    <meta name="naati-waitlist-form-url" content="https://docs.google.com/forms/d/e/1FAIpQLSdoHcZsJm1wqoBqnBYEqK32Wcl-4BuyV98KSLYR1PR0uD7kTA/formResponse" />
+    <meta name="naati-waitlist-fields" content="email=entry.2142929430,name=entry.222190849,company=entry.1479741344,workload=entry.1156406507" />
+    <meta property="og:site_name" content="NaatiDB" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="NaatiDB Benchmarks — 5.43s on 100M-Row ClickBench (8 vCPU / 16 GiB)" />
+    <meta property="og:description" content="6.7x faster than 16 GiB ClickHouse Cloud, 3.9x faster than 192-core pg_duckdb, 8.2x smaller than Postgres heap, and 0.0% OLTP slowdown under mixed load." />
+    <meta property="og:url" content="https://kosinatti.com/benchmarks" />
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

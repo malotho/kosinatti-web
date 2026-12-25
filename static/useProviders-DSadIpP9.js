@@ -1,0 +1,1 @@
+import{b as a}from"./useNamespaces-DP1DytS2.js";import{an as c,ah as n}from"./index-C8ztpfun.js";const u=async()=>(await c.get("/clusters/main/providers")).data,d=e=>a({queryKey:["providers"],queryFn:()=>u(),retry:3,refetchInterval:10*1e3,...e,select:r=>{const s=e!=null&&e.select?e.select(r):r.items;return n((s??[]).filter(t=>!!t))}});export{d as u};

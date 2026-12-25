@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /home
+Allow: /docs
+Allow: /benchmarks
+Disallow: /databases
+Disallow: /usage
+Disallow: /activity
+Disallow: /login
+Disallow: /logout
+
+Sitemap: https://kosinatti.com/sitemap.xml

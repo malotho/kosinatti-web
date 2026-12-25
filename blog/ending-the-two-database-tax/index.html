@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ending the Two-Database Tax: Building Native Columnar Analytics Directly Inside a PostgreSQL 18.7 Kernel — NaatiDB Engineering</title>
+  <meta name="description" content="How we built native sorted columnar storage and vectorized execution directly inside a PostgreSQL 18.7 kernel — finishing 43 ClickBench 100M-row queries in 5.43s on 8 vCPU / 16 GiB while keeping 1.34 ms B-tree point lookups and zero OLTP slowdown." />
+  <link rel="canonical" href="https://kosinatti.com/blog/ending-the-two-database-tax/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="NaatiDB Engineering" />
+  <meta property="og:title" content="Ending the Two-Database Tax: Building Native Columnar Analytics Directly Inside a PostgreSQL 18.7 Kernel" />
+  <meta property="og:description" content="5.43s on 100M-row ClickBench with 8 vCPU / 16 GiB (6.7x faster than 16 GiB ClickHouse Cloud, 3.9x faster than 192-core pg_duckdb), 1.34 ms B-tree point lookups, and zero OLTP interference inside one PostgreSQL 18.7 engine." />
+  <meta property="og:url" content="https://kosinatti.com/blog/ending-the-two-database-tax/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Ending the Two-Database Tax: Building Native Columnar Analytics Directly Inside a PostgreSQL 18.7 Kernel" />
+  <meta name="twitter:description" content="5.43s on 100M-row ClickBench with 8 vCPU / 16 GiB, 1.34 ms B-tree lookups, and zero OLTP slowdown inside one PostgreSQL 18.7 kernel." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64' fill='none'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%2309090B'/%3E%3Cg transform='translate(7 7) scale(0.78125)'%3E%3Cpolygon points='32,6 53,18 32,30 11,18' fill='%235EEAD4'/%3E%3Cpolygon points='10,21 30,32.5 30,38.5 10,27' fill='%230D9488'/%3E%3Cpolygon points='10,31 30,42.5 30,48.5 10,37' fill='%230D9488'/%3E%3Cpolygon points='10,41 30,52.5 30,58.5 10,47' fill='%230D9488'/%3E%3Cpolygon points='34,32.5 39,29.6 39,55.6 34,58.5' fill='%232DD4BF'/%3E%3Cpolygon points='41.5,28.1 46.5,25.2 46.5,51.2 41.5,54.1' fill='%232DD4BF'/%3E%3Cpolygon points='49,23.8 54,21 54,47 49,49.8' fill='%232DD4BF'/%3E%3C/g%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #09090B;
+      --surface: #111113;
+      --border: #27272A;
+      --text: #FAFAFA;
+      --muted: #A1A1AA;
+      --accent: #2DD4BF;
+      --accent-btn: #14B8A6;
+      --accent-subtle: #0D2422;
+    }
+    [data-theme="light"] {
+      --bg: #FFFFFF;
+      --surface: #FAFAFA;
+      --border: #E4E4E7;
+      --text: #09090B;
+      --muted: #52525B;
+      --accent: #0F766E;
+      --accent-btn: #0F766E;
+      --accent-subtle: #F0FDFA;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 16.5px;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: 54px;
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+    }
+    .topbar-inner {
+      max-width: 960px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      text-decoration: none;
+      letter-spacing: -0.02em;
+    }
+    nav.links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 13.5px;
+    }
+    nav.links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    nav.links a:hover { color: var(--text); }
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 13px;
+      border-radius: 5px;
+      background: var(--accent-btn);
+      color: #09090B;
+      font-weight: 600;
+      font-size: 13px;
+      text-decoration: none;
+    }
+    [data-theme="light"] .cta-btn { color: #FFFFFF; }
+    .theme-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 5px;
+      padding: 4px 9px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 48px 20px 80px;
+    }
+    .eyebrow {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: clamp(1.8rem, 4vw, 2.35rem);
+      line-height: 1.18;
+      letter-spacing: -0.028em;
+      margin: 0 0 16px;
+    }
+    .byline {
+      font-size: 13.5px;
+      color: var(--muted);
+      padding-bottom: 28px;
+      margin-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+    h2 {
+      font-size: 1.32rem;
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+      margin: 38px 0 14px;
+    }
+    p { margin: 0 0 18px; }
+    ul, ol { margin: 0 0 22px; padding-left: 22px; }
+    li { margin-bottom: 10px; }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 36px 0;
+    }
+    a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86em;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    pre.code-block {
+      background: #09090B;
+      color: #E4E4E7;
+      border: 1px solid #27272A;
+      border-radius: 6px;
+      padding: 16px 18px;
+      overflow-x: auto;
+      margin: 22px 0;
+      line-height: 1.55;
+      font-size: 13.5px;
+    }
+    pre.code-block code {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+    .table-wrap {
+      margin: 24px 0;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      background: var(--surface);
+      font-weight: 600;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    th.num, td.num { text-align: right; }
+    tr:last-child td { border-bottom: 0; }
+    tr.hl td { background: var(--accent-subtle); font-weight: 600; }
+    .footer-cta {
+      margin-top: 48px;
+      padding: 24px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    @media (max-width: 600px) {
+      nav.links a.hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <svg width="20" height="20" viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#09090B" stroke="#27272A"/><g transform="translate(7 7) scale(0.78125)"><polygon points="32,6 53,18 32,30 11,18" fill="#5EEAD4"/><polygon points="10,21 30,32.5 30,38.5 10,27" fill="#0D9488"/><polygon points="10,31 30,42.5 30,48.5 10,37" fill="#0D9488"/><polygon points="10,41 30,52.5 30,58.5 10,47" fill="#0D9488"/><polygon points="34,32.5 39,29.6 39,55.6 34,58.5" fill="#2DD4BF"/><polygon points="41.5,28.1 46.5,25.2 46.5,51.2 41.5,54.1" fill="#2DD4BF"/><polygon points="49,23.8 54,21 54,47 49,49.8" fill="#2DD4BF"/></g></svg>
+        <span>NaatiDB</span>
+      </a>
+      <nav class="links">
+        <a class="hide-sm" href="/">Home</a>
+        <a href="/benchmarks">Benchmarks</a>
+        <a href="/docs/">Docs</a>
+        <button class="theme-btn" type="button" id="themeToggle">Light / Dark</button>
+        <a class="cta-btn" href="/#waitlist">Join Waitlist</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <article>
+      <div class="eyebrow">Engineering Deep Dive &middot; December 25, 2026</div>
+      <h1>Ending the Two-Database Tax: Building Native Columnar Analytics Directly Inside a PostgreSQL 18.7 Kernel</h1>
+      <div class="byline">By Nkosinathi Sangweni &middot; PostgreSQL 18.7 Storage &amp; Execution Architecture</div>
+      <p>Every team running PostgreSQL in production eventually hits the same wall.</p>
+      <p>At five million rows, Postgres feels invincible. One database holds your users, billing, background jobs, permissions, and dashboards. Then an events, ledger, or telemetry table crosses a hundred million rows. Suddenly a customer-facing dashboard query takes forty seconds, evicts your hot transactional indexes from memory, and stalls live API writes.</p>
+      <p>For the past fifteen years, the industry&#x27;s answer has been to split your architecture in two: keep operational state in Postgres, stand up ClickHouse, Snowflake, or DuckDB beside it, and spend the rest of your life maintaining a replication pipeline, reconciling drifted schemas, duplicating access rules, and paying two cloud bills. That assumption is so entrenched that Databricks and Snowflake recently spent well over a billion dollars combined acquiring Neon, Mooncake, and Crunchy Data to stitch transactional Postgres to external lakehouse engines.</p>
+      <p>I built <strong>NaatiDB</strong> (<a href="https://kosinatti.com">kosinatti.com</a>) because I did not believe two engines were necessary.</p>
+      <hr />
+      <h2>What Breaks Inside Stock PostgreSQL — and Why Extensions Hit a Ceiling</h2>
+      <p>Postgres isn&#x27;t slow at analytics by accident; three low-level design choices built for transactional rows work directly against large scans:</p>
+      <ol><li><strong>Row tax on disk:</strong> Every row carries ~27 bytes of tuple header and pointer metadata packed into 8 KB row pages. A 100-million-row table balloons to nearly 100 GiB, forcing storage to read all 105 columns just to aggregate two of them.</li><li><strong>Row-at-a-time execution:</strong> Even when bolt-on analytics extensions store data in Parquet or columnar chunks, marshaling millions of values back through upstream Postgres&#x27;s tuple-at-a-time <code>TupleTableSlot</code> executor burns most of the CPU budget.</li><li><strong>Buffer-cache collisions:</strong> Scanning huge tables through <code>shared_buffers</code> flushes the working set that live transactional queries depend on.</li></ol>
+      <p>Clean-room C++ and Rust engines (like CedarDB or Umbra) dodge those bottlenecks by throwing away the PostgreSQL kernel altogether and emulating its network wire protocol — at the cost of breaking <code>pgvector</code>, PostGIS, triggers, Row-Level Security, <code>pg_dump</code>, and years of Postgres operational tooling.</p>
+      <p>Instead of emulating Postgres from the outside or bolting a second engine onto the side, I forked <strong>PostgreSQL 18.7</strong> to remove all three bottlenecks at the kernel boundary itself.</p>
+      <p>Your operational tables stay on standard <code>USING heap</code> — every C extension, ORM, trigger, and backup tool works unchanged. Your large event, audit, financial, and telemetry tables opt into a native sorted columnar Table Access Method (<code>USING naati</code>) with vectorized execution and direct Parquet streaming over ordinary <code>psql</code>:</p>
+      <pre class="code-block"><code>CREATE TABLE events (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  tenant_id TEXT NOT NULL,
+  payload JSONB NOT NULL
+) USING naati WITH (sorted_by = &#x27;created_at&#x27;);
+
+\copy events FROM &#x27;events.parquet&#x27; WITH (FORMAT parquet)</code></pre>
+      <p>Both tables live in one SQL catalog, share one query planner, and commit inside one ACID transaction. You join live <code>heap</code> customers against a hundred million <code>USING naati</code> events in a single query, with zero replication lag.</p>
+      <hr />
+      <h2>A Real Transactional Table — Not a Read-Only Analytical Silo</h2>
+      <p>Most columnar Postgres extensions quietly turn a table into a second-class citizen: once data is columnar, single-row lookups, <code>UPDATE</code>s, and <code>DELETE</code>s either fail outright or scan millions of rows.</p>
+      <p><code>USING naati</code> implements full PostgreSQL transactional semantics — <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, MVCC snapshots, Serializable (<code>SSI</code>) isolation, standard B-tree indexes, foreign keys, triggers, streaming replication, and exact-second Point-in-Time Recovery.</p>
+      <p>On a 100-million-row, 105-column <code>USING naati</code> table, a random primary-key lookup via a standard B-tree index returns in <strong>1.34 ms</strong> — even when fetching all 105 columns. At the same time, columnar scans bypass <code>shared_buffers</code> entirely through async I/O and a bounded memory arena. When we hammered a modest 4 GiB instance with 24 concurrent analytical scans over 10 million rows while 8 <code>pgbench</code> transactional write clients ran flat-out, live transactional throughput did not budge (<code>1,376.1 TPS</code> under heavy analytical load vs. <code>1,375.9 TPS</code> idle).</p>
+      <hr />
+      <h2>The Proof: One 16 GiB Postgres Node vs. Dedicated Cloud Warehouses</h2>
+      <p>To measure where a single-engine PostgreSQL 18.7 fork actually lands against standalone analytical warehouses, we deployed NaatiDB on dedicated cloud infrastructure and ran the official 100-million-row <strong>ClickBench</strong> suite (all 43 unmodified <code>postgresql/queries.sql</code> queries) from a separate client VM over standard <code>psql</code> (<a href="https://github.com/ClickHouse/ClickBench/pull/4372">ClickBench PR #4372</a> · <a href="https://kosinatti.com/benchmarks">kosinatti.com/benchmarks</a>):</p>
+      <div class="table-wrap"><table><thead><tr><th>System</th><th>Hardware / Tier</th><th class="num">43-Query Hot Sum</th><th class="num">Disk Size (100M rows)</th><th class="num">10-Client QPS</th><th>Real PG Kernel &amp; Extensions?</th></tr></thead><tbody><tr class="hl"><td><strong>NaatiDB</strong></td><td><strong>16 GiB · 8 vCPU</strong> (single node)</td><td class="num"><strong>5.43 s</strong></td><td class="num"><strong>12.09 GiB</strong></td><td class="num"><strong>4.74</strong></td><td><strong>Yes (PostgreSQL 18.7)</strong></td></tr><tr class="hl"><td><strong>NaatiDB</strong></td><td><strong>32 GiB · 12 vCPU</strong> (single node)</td><td class="num"><strong>5.51 s</strong></td><td class="num"><strong>12.09 GiB</strong></td><td class="num"><strong>11.17</strong></td><td><strong>Yes (PostgreSQL 18.7)</strong></td></tr><tr><td>ClickHouse Cloud (AWS)</td><td>120 GiB</td><td class="num">7.11 s</td><td class="num">9.56 GiB</td><td class="num">6.13</td><td>No (separate OLAP engine)</td></tr><tr><td>Snowflake (Interactive)</td><td><code>2XL</code> warehouse</td><td class="num">7.46 s</td><td class="num">12.14 GiB</td><td class="num">—</td><td>No (separate warehouse)</td></tr><tr><td>AWS Redshift</td><td>Serverless</td><td class="num">8.18 s</td><td class="num">33.70 GiB</td><td class="num">—</td><td>No (separate warehouse)</td></tr><tr><td>ClickHouse (bare metal / EC2)</td><td><code>c6a.2xlarge</code> (<strong>16 GiB · 8 vCPU</strong>)</td><td class="num">14.53 s</td><td class="num">8.42 GiB</td><td class="num">—</td><td>No (separate OLAP engine)</td></tr><tr><td>ClickHouse Cloud (GCP)</td><td>32 GiB · single node</td><td class="num">15.96 s</td><td class="num">9.55 GiB</td><td class="num">2.23</td><td>No (separate OLAP engine)</td></tr><tr><td>Crunchy Bridge (Parquet)</td><td>256 GiB</td><td class="num">16.12 s</td><td class="num">13.76 GiB</td><td class="num">—</td><td>Parquet FDW / extension</td></tr><tr><td><code>pg_duckdb</code> (Parquet)</td><td><code>c8g.metal-48xl</code> (<strong>192 cores</strong>)</td><td class="num">21.43 s</td><td class="num">13.80 GiB</td><td class="num">—</td><td>Embedded DuckDB extension</td></tr><tr><td>ClickHouse Cloud (GCP)</td><td><strong>16 GiB</strong> · single node</td><td class="num">36.13 s</td><td class="num">9.55 GiB</td><td class="num">—</td><td>No (separate OLAP engine)</td></tr><tr><td>Google Cloud AlloyDB</td><td>128 GiB</td><td class="num">59× slower (<code>×236.3</code>)</td><td class="num">9.26 GiB</td><td class="num">—</td><td>Yes (GCP-only fork)</td></tr><tr><td>Standard Cloud Postgres</td><td><code>4XL</code> (<code>heap</code>)</td><td class="num">2,100× slower</td><td class="num">99.18 GiB</td><td class="num">—</td><td>Yes</td></tr></tbody></table></div>
+      <p>Three things stand out from that table:</p>
+      <ul><li>**#1 pound-for-pound (<code>GiB × seconds</code> and <code>vCPU × seconds</code>) across every managed cloud database on ClickBench:<strong> Matched at the exact same </strong>16 GiB** budget, NaatiDB (<code>5.43s</code>, running on a 6-physical-core node) finishes <strong>6.7× faster than 16 GiB ClickHouse Cloud</strong> (<code>36.13s</code>) and <strong>2.7× faster than 8-vCPU / 16 GiB bare-metal ClickHouse</strong> (<code>14.53s</code>). Even without normalizing for hardware, NaatiDB ranks <strong>#2 and #3 overall</strong> across all 96 untuned managed CPU entries — and the single entry sitting ahead of it in raw wall-clock time (<code>ClickHouse Cloud 356 GiB</code> at <code>3.15s</code>) requires <strong>22× more RAM</strong> just to shave off 2.3 seconds.</li><li><strong>Every single query out of 43 finishes under one second</strong> — even on the 8-vCPU / 16 GiB node (<code>55 ms</code> median).</li><li><strong>Right-sized hardware replaces oversized clusters:</strong> An 8-vCPU, 16 GiB Postgres node finishes nearly four times faster than <code>pg_duckdb</code> running on a 192-core bare-metal server, and compresses 99 GiB of <code>heap</code> data down to <strong>12.09 GiB</strong> (and multi-tenant star-schema event tables by <strong>36×</strong>).</li></ul>
+      <hr />
+      <h2>Why This Matters Even More Once AI Agents Query Production</h2>
+      <p>Teams wiring AI coding, support, and ops agents onto real data hit an ugly trap today. Give an agent a standard Postgres connection, and the first unindexed exploratory query an LLM invents across 100 million rows locks up CPU for minutes. Point the agent at an external warehouse instead, and you lose Postgres Row-Level Security, transactional <code>ROLLBACK</code>, and cost guardrails when an agent loops thirty times.</p>
+      <p>Inside NaatiDB, an unindexed <code>URL LIKE &#x27;%google%&#x27;</code> scan across 100 million rows returns in <strong>under a quarter of a second</strong> without touching transactional memory. Agents connect through restricted roles governed by kernel <code>FORCE ROW LEVEL SECURITY</code>, strict statement timeouts, and <code>BEGIN ... ROLLBACK</code> dry runs across both <code>heap</code> and <code>USING naati</code>. When an agent needs a sandbox or makes a bad write, <code>naati_clone_table()</code> creates an instant table copy, and exact-second Point-in-Time Recovery forks a clean database without overwriting live state.</p>
+      <hr />
+      <h2>Architectural Scope — and How We Verify Correctness</h2>
+      <p>No storage engine wins every workload without clear boundaries, so here is how <code>USING naati</code> is meant to be used:</p>
+      <ul><li>**Keep small, write-heavy row tables on <code>heap</code>:** Don&#x27;t put a 50,000-row <code>users</code> table, high-churn job queue, or <code>pgvector</code> HNSW vector index on <code>USING naati</code>. Keep mutable operational state and vector indexes on standard <code>heap</code> in the same database, and put your 10M–1B+ row event, log, ledger, and fact tables on <code>USING naati</code>.</li><li>**Design around a real <code>sorted_by</code> key:** Like any sorted columnar layout, stripe min-max pruning does its best work along your declared sort order (such as <code>created_at</code> or <code>tenant_id, created_at</code>). Pick the filter columns your queries actually slice by, and add standard B-tree indexes only for selective point lookups.</li><li><strong>Correctness over benchmark stunts:</strong> Because a fast database that loses a committed row is worthless, we open-sourced an 18-suite verification harness (<a href="https://github.com/malotho/pg-engine-verify">github.com/malotho/pg-engine-verify</a>) covering SQLancer query fuzzing, formal <strong>Jepsen Elle</strong> serializability checks, <code>SIGKILL -9</code> crash-recovery loops, <code>pg_dump</code> SHA-256 parity, TPC-C/H/DS, the 113-query Join Order Benchmark, and HA primary-kill failover.</li></ul>
+      <hr />
+      <h2>Early Design Partners &amp; Managed Cloud Waitlist</h2>
+      <p>We have validated both the NaatiDB engine and its full managed cloud stack (pooled and direct <code>:5432</code> endpoints, automatic idle hibernation with ~11s TLS wake, exact-second S3 PITR, and multi-replica HA failover) on bare-metal cloud infrastructure. Before opening permanent always-on public regions across <strong>Johannesburg, Europe, and the US</strong>, I am onboarding a small cohort of <strong>early design partners</strong> and collecting regional waitlist demand.</p>
+      <ul><li><strong>Inspect the full benchmarks &amp; scripts:</strong> <a href="https://kosinatti.com/benchmarks">kosinatti.com/benchmarks</a> · <a href="https://github.com/ClickHouse/ClickBench/pull/4372">ClickBench PR #4372</a></li><li><strong>Read the architecture docs &amp; open-source verification suite:</strong> <a href="https://kosinatti.com/docs/">kosinatti.com/docs</a> · <a href="https://github.com/malotho/pg-engine-verify">github.com/malotho/pg-engine-verify</a></li><li><strong>Join the waitlist or partner on an early workload:</strong> <a href="https://kosinatti.com">kosinatti.com</a> (or reach out directly via DM)</li></ul>
+      <hr />
+      <div class="footer-cta">
+        <div>
+          <strong>Want to benchmark NaatiDB on your own 100M+ row workload?</strong><br />
+          <span style="font-size:14px;color:var(--muted);">Join the early design-partner cohort and managed-cloud waitlist.</span>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="cta-btn" href="/#waitlist">Join Design-Partner Waitlist</a>
+          <a class="cta-btn" style="background:transparent;border:1px solid var(--border);color:var(--text);" href="/benchmarks">Inspect Full Benchmarks</a>
+        </div>
+      </div>
+    </article>
+  </main>
+  <script>
+    (function() {
+      var saved = localStorage.getItem('colorMode');
+      if (saved === 'light' || saved === 'dark') {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+      document.getElementById('themeToggle').addEventListener('click', function() {
+        var cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', cur);
+        localStorage.setItem('colorMode', cur);
+      });
+    })();
+  </script>
+</body>
+</html>
