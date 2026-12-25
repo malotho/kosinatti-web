@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ending the Two-Database Tax:Columnar Analytics Inside a PostgreSQL 18.7 Kernel — NaatiDB</title>
+  <title>Ending the Two-Database Tax: Columnar Analytics Inside a PostgreSQL 18.7 Kernel — NaatiDB</title>
   <meta name="description" content="How we built native sorted columnar storage and vectorized execution directly inside a PostgreSQL 18.7 kernel — finishing 43 ClickBench 100M-row queries in 5.43s on 8 vCPU / 16 GiB while keeping 1.34 ms B-tree point lookups and zero OLTP slowdown." />
   <link rel="canonical" href="https://kosinatti.com/blog/ending-the-two-database-tax/" />
   <meta property="og:type" content="article" />
@@ -230,6 +230,7 @@
       <nav class="links">
         <a class="hide-sm" href="/">Home</a>
         <a href="/benchmarks">Benchmarks</a>
+        <a class="hide-sm" href="https://malotho.github.io/naatidb/" target="_blank" rel="noopener">Verification</a>
         <a href="/docs/">Docs</a>
         <button class="theme-btn" type="button" id="themeToggle">Light / Dark</button>
         <a class="cta-btn" href="/#waitlist">Join Waitlist</a>
@@ -239,7 +240,7 @@
   <main>
     <article>
       <div class="eyebrow">Engineering Note &middot; 2 min read</div>
-      <h1>Ending the Two-Database Tax:Columnar Analytics Inside a PostgreSQL 18.7 Kernel</h1>
+      <h1>Ending the Two-Database Tax: Columnar Analytics Inside a PostgreSQL 18.7 Kernel</h1>
       <div class="byline">By Nkosinathi Sangweni &middot; December 25, 2026</div>
             <p>At five million rows, PostgreSQL handles almost everything in one database. Cross a hundred million rows on an events, ledger, or telemetry table, and a single dashboard query starts taking forty seconds, evicting hot indexes from memory, and stalling live writes.</p>
       <p>For fifteen years, the standard fix has been to split your stack: keep operational state in Postgres, stand up ClickHouse or Snowflake beside it, maintain a replication pipeline, and pay two cloud bills. Databricks and Snowflake recently spent over $1B combined acquiring Neon, Mooncake, and Crunchy Data around that two-engine split.</p>
@@ -254,18 +255,19 @@
 
 \copy events FROM &#x27;events.parquet&#x27; WITH (FORMAT parquet)</code></pre>
       <p>Mutable app tables stay on standard <code>USING heap</code>. Large analytical tables opt into <code>USING naati</code> in the same catalog, query planner, and ACID transaction — joining live rows against 100M+ events with zero ETL.</p>
-      <h2>Key Results on 100M Rows</h2>
-      <ul><li><strong>#1 pound-for-pound on ClickBench:</strong> An <code>8-vCPU / 16 GiB</code> node finishes all 43 unmodified Postgres queries in <strong>5.43s</strong> (every query under 1s) — <strong>6.7× faster</strong> than 16 GiB ClickHouse Cloud and nearly <strong>4× faster</strong> than <code>pg_duckdb</code> on 192 bare-metal cores.</li><li><strong>Still a transactional table, zero OLTP slowdown:</strong> That same 100M-row table serves <strong>1.34 ms</strong> B-tree primary-key lookups and full ACID mutations, while bypassing <code>shared_buffers</code> so concurrent analytical bursts cause <strong>0% drop</strong> in live <code>pgbench</code> throughput.</li><li><strong>8.2×–36× smaller &amp; safe for AI agents:</strong> Shrinks 99 GiB of <code>heap</code> data to <strong>12 GiB</strong>, and runs unindexed 100M-row <code>LIKE</code> queries in ~200 ms inside row-level-secured, rollback-safe transactions.</li></ul>
+      <h2>Key Results on 100M Rows &amp; Continuous Verification</h2>
+      <ul><li><strong>#1 pound-for-pound on ClickBench:</strong> An <code>8-vCPU / 16 GiB</code> node finishes all 43 unmodified Postgres queries in <strong>5.43s</strong> (every query under 1s) — <strong>6.7× faster</strong> than 16 GiB ClickHouse Cloud and nearly <strong>4× faster</strong> than <code>pg_duckdb</code> on 192 bare-metal cores.</li><li><strong>Still a transactional table, zero OLTP slowdown:</strong> That same 100M-row table serves <strong>1.34 ms</strong> B-tree primary-key lookups and full ACID mutations, while bypassing <code>shared_buffers</code> so concurrent analytical bursts cause <strong>0% drop</strong> in live <code>pgbench</code> throughput.</li><li><strong>8.2×–36× smaller &amp; safe for AI agents:</strong> Shrinks 99 GiB of <code>heap</code> data to <strong>12 GiB</strong>, and runs unindexed 100M-row <code>LIKE</code> queries in ~200 ms inside row-level-secured, rollback-safe transactions.</li><li><strong>6 / 6 public verification tracks passing:</strong> Tested continuously via open-source <a href="https://github.com/malotho/pg-engine-verify" target="_blank" rel="noopener"><code>pg-engine-verify</code></a> across <strong>Jepsen/Elle</strong> (<code>4,465</code> transactions under live HA failover, <code>0</code> anomalies), <strong>Hermitage</strong> (<code>24/24</code>), <strong>Java SQLancer</strong> + <strong>SQLsmith</strong> + <strong>SQLLogicTest</strong> (<code>5,487</code> checks, <code>0</code> bugs), <strong>CMU BenchBase</strong> (3h TPC-C) &amp; <strong>HammerDB</strong> harness support, a <strong>1.07M-op</strong> endurance soak (<code>0</code> errors), and exact <code>naati == heap</code> parity across <strong>TPC-H</strong>, <strong>TPC-DS</strong>, <strong>IMDB JOB</strong>, and <strong>ClickBench</strong>.</li></ul>
       <p>Small, write-heavy row tables and <code>pgvector</code> HNSW indexes stay on <code>heap</code>; <code>USING naati</code> handles the 10M–1B+ row tables they join against.</p>
       <h2>Full Breakdown &amp; Early Access</h2>
-      <ul><li><strong>Full benchmark tables &amp; ClickBench PR #4372:</strong> <a href="https://kosinatti.com/benchmarks">kosinatti.com/benchmarks</a> · <a href="https://github.com/ClickHouse/ClickBench/pull/4372">PR #4372</a></li><li><strong>Architecture docs &amp; continuous verification reports:</strong> <a href="https://kosinatti.com/docs/">kosinatti.com/docs/</a> · <a href="https://malotho.github.io/naatidb/">malotho.github.io/naatidb/</a></li><li><strong>Early design partners &amp; cloud waitlist:</strong> <a href="https://kosinatti.com">kosinatti.com</a></li></ul>
+      <ul><li><strong>Full benchmark tables &amp; ClickBench PR #4372:</strong> <a href="https://kosinatti.com/benchmarks">kosinatti.com/benchmarks</a> · <a href="https://github.com/ClickHouse/ClickBench/pull/4372">PR #4372</a></li><li><strong>Live 6/6 verification hub &amp; open-source harness:</strong> <a href="https://malotho.github.io/naatidb/">malotho.github.io/naatidb/</a> · <a href="https://github.com/malotho/pg-engine-verify">github.com/malotho/pg-engine-verify</a></li><li><strong>Architecture docs &amp; design-partner waitlist:</strong> <a href="https://kosinatti.com/docs/">kosinatti.com/docs/</a> · <a href="https://kosinatti.com">kosinatti.com</a></li></ul>
       <div class="footer-cta">
         <div>
-          <strong>Inspect the full benchmark tables or join the early design-partner cohort</strong><br />
-          <span style="font-size:14px;color:var(--muted);">Full ClickBench PR #4372 numbers, hybrid joins, HTAP isolation, and architecture docs.</span>
+          <strong>Inspect the benchmarks, live 6/6 verification hub, or join the waitlist</strong><br />
+          <span style="font-size:14px;color:var(--muted);">ClickBench PR #4372, Jepsen/Elle &amp; SQLancer scorecards, and architecture docs.</span>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <a class="cta-btn" href="/benchmarks">Full Benchmarks</a>
+          <a class="cta-btn" style="background:transparent;border:1px solid var(--border);color:var(--text);" href="https://malotho.github.io/naatidb/" target="_blank" rel="noopener">6/6 Verification</a>
           <a class="cta-btn" style="background:transparent;border:1px solid var(--border);color:var(--text);" href="/docs/">Read Docs</a>
           <a class="cta-btn" style="background:transparent;border:1px solid var(--border);color:var(--text);" href="/#waitlist">Join Waitlist</a>
         </div>
