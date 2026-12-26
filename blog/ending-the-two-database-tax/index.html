@@ -244,7 +244,10 @@
       <div class="byline">By Nkosinathi Sangweni &middot; December 25, 2026</div>
             <p>At five million rows, PostgreSQL handles almost everything in one database. Cross a hundred million rows on an events, ledger, or telemetry table, and a single dashboard query starts taking forty seconds, evicting hot indexes from memory, and stalling live writes.</p>
       <p>For fifteen years, the standard fix has been to split your stack: keep operational state in Postgres, stand up ClickHouse or Snowflake beside it, maintain a replication pipeline, and pay two cloud bills. Databricks and Snowflake recently spent over $1B combined acquiring Neon, Mooncake, and Crunchy Data around that two-engine split.</p>
-      <p>I built <strong>NaatiDB</strong> (<a href="https://kosinatti.com">kosinatti.com</a>) because two engines shouldn&#x27;t be necessary.</p>
+      <p>I built <strong>NaatiDB</strong> (<a href="https://kosinatti.com">kosinatti.com</a> — now open in <strong>Private Beta</strong>) because two engines shouldn&#x27;t be necessary.</p>
+      <div style="position:relative;width:100%;padding-bottom:56.25%;margin:24px 0;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#09090B;">
+        <iframe src="https://www.youtube.com/embed/c0Pz3bebLIA" title="Meet NaatiDB: Launching the Fastest Postgres Database in Private Beta" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe>
+      </div>
       <p>Instead of emulating the Postgres wire protocol in a separate C++/Rust rewrite (which breaks C extensions like <code>pgvector</code>, triggers, Row-Level Security, and <code>pg_dump</code>) or bolting an external engine onto upstream&#x27;s row-at-a-time executor, I forked <strong>PostgreSQL 18.7</strong> to add native sorted columnar storage (<code>USING naati</code>) and vectorized execution directly inside the kernel:</p>
       <pre class="code-block"><code>CREATE TABLE events (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
